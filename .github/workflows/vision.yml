@@ -19,9 +19,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
+      - run: java -Djava.awt.headless=true ci/Card.java "$RUNNER_TEMP/card.jpg"
       - name: Translate and answer from a synthetic card using GitHub Models
         env:
           QRAPP_TEST_TOKEN: ${{ github.token }}
+          QRAPP_CARD: ${{ runner.temp }}/card.jpg
         run: gradle --no-build-cache --rerun-tasks :app:testDebugUnitTest --tests app.qrapp.LiveVisionTest
       - name: Report synthetic results
         if: always()
