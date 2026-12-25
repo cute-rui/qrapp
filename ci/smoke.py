@@ -15,6 +15,28 @@ def shell(*args):
 def save(name):
     (DIR / (name + '.png')).write_bytes(subprocess.check_output(['adb', 'exec-out', 'screencap', '-p']))
 
+def tap_tile():
+    # A prompt-added tile goes at the end, and off-screen tiles may not be listening.
+    width, height = map(int, re.findall(r'(\d+)x(\d+)', shell('wm', 'size'))[-1])
+    for page in range(5):
+        shell('uiautomator', 'dump', '/sdcard/qs.xml')
+        dump = shell('cat', '/sdcard/qs.xml')
+        (DIR / f'controls-{page}.xml').write_text(dump)
+        for node in ET.fromstring(dump).iter('node'):
+            label = node.get('content-desc', '') + node.get('text', '')
+            if '扫一扫' not in label and 'QRapp' not in label:
+                continue
+            x, y, xx, yy = map(int, re.findall(r'\d+', node.get('bounds')))
+            if xx <= x or yy <= y or y < height // 6:
+                continue
+            save('quick-settings')
+            print(f'Tapping visible scanner tile on page {page + 1}', flush=True)
+            shell('input', 'tap', (x + xx) // 2, (y + yy) // 2)
+            return
+        shell('input', 'swipe', width * 9 // 10, height // 2, width // 10, height // 2, 320)
+        time.sleep(1)
+    raise AssertionError('Scanner tile not visible on any page')
+
 def wait(label, tap=False, timeout=30):
     until = time.monotonic() + timeout
     while time.monotonic() < until:
@@ -78,7 +100,10 @@ def test():
     time.sleep(4)
     print('Quick Settings:', shell('settings', 'get', 'secure', 'sysui_qs_tiles'))
     assert 'ScanTile' in shell('settings', 'get', 'secure', 'sysui_qs_tiles')
-    print(shell('cmd', 'statusbar', 'click-tile', TILE))
+    if supports_prompt:
+        tap_tile()
+    else:
+        print(shell('cmd', 'statusbar', 'click-tile', TILE))
     time.sleep(3)
     wait('暂停扫码')
     save('after-tile')
