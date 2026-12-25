@@ -1,0 +1,86 @@
+name: Android
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Compile, run unit tests, lint and optimize
+        run: gradle --stacktrace :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease
+      - name: Check signed APK and size
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk QRapp.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose QRapp.apk
+          stat -c '%n %s bytes' QRapp.apk | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$(stat -c %s QRapp.apk)" -lt 12582912
+          sha256sum QRapp.apk > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QRapp
+          path: |
+            QRapp.apk
+            SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-apps
+          retention-days: 2
+          path: app/build/outputs/apk/**/*.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reports
+          path: app/build/reports/
+  device:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 35]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-apps
+          path: apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          profile: pixel_4
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back emulated
+          script: bash ci/device.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: device-${{ matrix.api }}
+          path: evidence/
