@@ -2,12 +2,11 @@ name: Vision integration
 on: workflow_dispatch
 permissions:
   contents: read
-  models: read
 jobs:
   synthetic-card:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,11 +19,15 @@ jobs:
         with:
           gradle-version: '8.13'
       - run: java -Djava.awt.headless=true ci/Card.java "$RUNNER_TEMP/card.jpg"
-      - name: Translate and answer from a synthetic card using GitHub Models
+      - name: Start Qwen3-VL on the Actions runner
+        run: bash ci/vision.sh
+      - name: Translate and answer using the app's vision client
         env:
-          QRAPP_TEST_TOKEN: ${{ github.token }}
           QRAPP_CARD: ${{ runner.temp }}/card.jpg
         run: gradle --no-build-cache --rerun-tasks :app:testDebugUnitTest --tests app.qrapp.LiveVisionTest
       - name: Report synthetic results
         if: always()
-        run: cat app/build/test-results/testDebugUnitTest/TEST-app.qrapp.LiveVisionTest.xml
+        run: |
+          docker logs qrapp-vision 2>&1 | tail -80
+          cat app/build/test-results/testDebugUnitTest/TEST-app.qrapp.LiveVisionTest.xml
+          grep -q 'tests="1" skipped="0" failures="0" errors="0"' app/build/test-results/testDebugUnitTest/TEST-app.qrapp.LiveVisionTest.xml

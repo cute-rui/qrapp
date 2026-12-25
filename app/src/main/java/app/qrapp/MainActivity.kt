@@ -265,7 +265,7 @@ class MainActivity : ComponentActivity() {
             else -> "拍照"
         }
         shutter.surface(if (scanning) Mint else Frost, 44, Ink)
-        if (scanning) shutter.setImageResource(if (paused) android.R.drawable.ic_media_play else R.drawable.ic_scan)
+        if (scanning) shutter.setImageResource(if (paused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause)
         else shutter.setImageDrawable(null)
         if (paused) {
             camera.stop()

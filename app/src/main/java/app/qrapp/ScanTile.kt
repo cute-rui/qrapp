@@ -45,7 +45,7 @@ class ScanTile : TileService() {
 
     companion object {
         const val ACTION_SCAN = "app.qrapp.SCAN"
-        const val GUIDE = "从屏幕右上角下滑，展开控制中心 → 编辑快捷开关。将「扫一扫 · QRapp」拖到常用区域并保存。"
+        const val GUIDE = "从屏幕右上角下滑，展开控制中心 → 编辑快捷开关。将「扫一扫」拖到常用区域并点「完成」。"
 
         fun request(activity: Activity, show: (String) -> Unit) {
             if (Build.VERSION.SDK_INT < 33) return show(GUIDE)

@@ -1,19 +1,29 @@
 package app.qrapp
 
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.*
+import okhttp3.OkHttpClient
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import java.util.concurrent.TimeUnit
 
-/** Runs only in the manual integration job. The generated image is the entire fixture. */
+/** Real model inference runs only in the manual GitHub Actions job. */
 class LiveVisionTest {
     @Test fun realVisionOnSyntheticSign() = runBlocking {
-        val token = System.getenv("QRAPP_TEST_TOKEN")
-        assumeTrue(!token.isNullOrEmpty())
-        val jpg = java.io.File(System.getenv("QRAPP_CARD")!!).readBytes()
-        val config = VisionSettings("https://models.github.ai/inference/chat/completions",
-            "openai/gpt-4.1-mini", token!!)
-        val vision = Vision()
+        val path = System.getenv("QRAPP_CARD")
+        assumeTrue(!path.isNullOrBlank())
+        val jpg = java.io.File(path!!).readBytes()
+        val config = VisionSettings("https://vision.invalid/v1/chat/completions",
+            "Qwen3-VL-2B-Instruct", "fixture-only")
+        // Only this JVM test can route a request to the isolated CI loopback server.
+        val client = OkHttpClient.Builder().readTimeout(90, TimeUnit.SECONDS)
+            .addInterceptor { chain ->
+                val request = chain.request()
+                check(request.url.host == "vision.invalid")
+                val url = request.url.newBuilder().scheme("http").host("127.0.0.1").port(8091).build()
+                chain.proceed(request.newBuilder().url(url).build())
+            }.build()
+        val vision = Vision(client)
         val translation = vision.submit(vision.buildRequest(config, jpg, Task.Translate("简体中文")))
         println("Translation: $translation")
         val response = vision.submit(vision.buildRequest(config, jpg,
