@@ -37,6 +37,7 @@ def wait(label, tap=False, timeout=30):
     raise AssertionError('Missing ' + label + ' on screen')
 
 def test():
+    supports_prompt = int(shell('getprop', 'ro.build.version.sdk')) >= 33
     print(shell('am', 'start', '-W', '-n', APP + '/app.qrapp.MainActivity'))
     wait('暂停扫码')
     time.sleep(4)
@@ -45,7 +46,14 @@ def test():
     wait('扫描已暂停')
     wait('继续扫码', True)
     wait('设置', True)
-    wait('添加「扫一扫」快捷开关')
+    wait('添加「扫一扫」快捷开关', supports_prompt)
+    if supports_prompt:
+        wait('Add tile')
+        save('system-confirm')
+        wait('Add tile', True)
+        time.sleep(2)
+        assert 'ScanTile' in shell('settings', 'get', 'secure', 'sysui_qs_tiles')
+        print('SystemUI accepted the in-app tile request', flush=True)
     wait('返回', True)
     wait('翻译', True)
     wait('拍照')
@@ -64,7 +72,8 @@ def test():
 
     # Switch away from photo review using the actual SystemUI tile.
     shell('input', 'keyevent', 'HOME')
-    print(shell('cmd', 'statusbar', 'add-tile', TILE))
+    if not supports_prompt:
+        print(shell('cmd', 'statusbar', 'add-tile', TILE))
     shell('cmd', 'statusbar', 'expand-settings')
     time.sleep(4)
     print('Quick Settings:', shell('settings', 'get', 'secure', 'sysui_qs_tiles'))
