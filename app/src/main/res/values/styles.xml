@@ -1,0 +1,12 @@
+<resources>
+    <color name="ink">#0B1117</color>
+    <color name="mint">#8CF4CA</color>
+    <style name="Theme.QRapp" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">@color/mint</item>
+        <item name="android:windowBackground">@color/ink</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:navigationBarColor">@color/ink</item>
+        <item name="android:statusBarColor">@color/ink</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>
