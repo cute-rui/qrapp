@@ -2,11 +2,12 @@ package app.qrapp
 
 import android.graphics.ImageFormat
 import android.graphics.Rect
+import android.util.Log
 import androidx.camera.core.ImageInfo
 import androidx.camera.core.ImageProxy
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.MultiFormatWriter
-import org.junit.Assert.assertEquals
+import org.junit.Assert.*
 import org.junit.Test
 import java.lang.reflect.Proxy
 import java.nio.ByteBuffer
@@ -18,15 +19,17 @@ class FrameTest {
             method(call.name)
         } as T
 
-    private fun frame(format: BarcodeFormat, value: String, invert: Boolean, rotation: Int): ImageProxy {
+    private fun frame(format: BarcodeFormat, value: String, invert: Boolean, rotation: Int,
+                      crop: Rect = Rect(0, 0, 1280, 720), light: Int = 218): ImageProxy {
         val w = 1280
         val h = 720
         val stride = w + 16
         val bits = MultiFormatWriter().encode(value, format, 640, 480)
-        val pixels = ByteBuffer.allocateDirect(stride * h)
+        // The last Y row has no trailing padding on some camera drivers.
+        val pixels = ByteBuffer.allocateDirect(stride * (h - 1) + w)
         for (y in 0 until h) for (x in 0 until w) {
             val black = x in 320 until 960 && y in 120 until 600 && bits[x - 320, y - 120]
-            val brightness = if (black xor invert) 24 else 218
+            val brightness = if (black xor invert) 24 else light
             pixels.put(y * stride + x, (brightness + ((x * 17 + y * 7) % 20)).toByte())
         }
         val plane = proxy<ImageProxy.PlaneProxy> {
@@ -44,11 +47,42 @@ class FrameTest {
                 "getHeight" -> h
                 "getPlanes" -> arrayOf(plane)
                 "getFormat" -> ImageFormat.YUV_420_888
-                "getCropRect" -> Rect(0, 0, w, h)
+                "getCropRect" -> crop
                 "getImageInfo" -> info
                 else -> error(it)
             }
         }
+    }
+
+    @Test fun lowLightInvertedBarcodeReusesOneLuminancePlane() {
+        val decoder = Decoder()
+        val expected = "INVERT-52"
+        val image = frame(BarcodeFormat.CODE_128, expected, true, 90, light = 112)
+        val source = image.planes[0].buffer
+        val original = ByteArray(source.capacity())
+        source.duplicate().get(original)
+        decoder.frame(image, false)
+        assertEquals(0, decoder.scratchBytes)
+        repeat(3) {
+            assertEquals(expected, decoder.frame(image, true)?.text)
+            assertTrue(decoder.scratchBytes <= image.width * image.height)
+        }
+        val after = ByteArray(source.capacity())
+        source.duplicate().get(after)
+        assertArrayEquals(original, after)
+        Log.i("QRappTest", "720p negative scratch bytes=${decoder.scratchBytes}")
+        // Both ends of the subregion are unaligned.
+        val part = frame(BarcodeFormat.CODE_128, expected, true, 270, Rect(111, 41, 1190, 665), 112)
+        assertEquals(expected, decoder.frame(part, true)?.text)
+        val excludeCode = frame(BarcodeFormat.CODE_128, expected, true, 0, Rect(0, 0, 280, 720))
+        assertNull(decoder.frame(excludeCode, true))
+    }
+
+    @Test fun textureWithoutCodeDoesNotTriggerOrAllocateInversion() {
+        val decoder = Decoder()
+        val image = frame(BarcodeFormat.QR_CODE, "hidden", false, 0, light = 24)
+        repeat(3) { assertNull(decoder.frame(image, true)) }
+        assertEquals(0, decoder.scratchBytes)
     }
 
     @Test fun paddedAndRotatedYuvFrames() {

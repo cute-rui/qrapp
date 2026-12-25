@@ -3,6 +3,10 @@ package app.qrapp
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Matrix
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
 import android.os.SystemClock
 import android.util.Log
 import com.google.zxing.BarcodeFormat
@@ -10,6 +14,7 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.MultiFormatWriter
 import org.junit.Assert.*
 import org.junit.Test
+import java.io.ByteArrayOutputStream
 
 class DecoderTest {
     private val decoder = Decoder()
@@ -52,5 +57,41 @@ class DecoderTest {
 
     @Test fun noCodeInBlankFrame() {
         assertNull(decoder.photo(Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888)))
+    }
+
+    private fun draw(canvas: Canvas, format: BarcodeFormat, value: String, box: Rect, angle: Float) {
+        val bits = MultiFormatWriter().encode(value, format, box.width(), box.height())
+        val data = IntArray(bits.width * bits.height) {
+            if (bits[it % bits.width, it / bits.width]) Color.rgb(34, 36, 40)
+            else Color.rgb(184, 185, 190)
+        }
+        val code = Bitmap.createBitmap(data, bits.width, bits.height, Bitmap.Config.ARGB_8888)
+        canvas.save()
+        canvas.rotate(angle, box.exactCenterX(), box.exactCenterY())
+        canvas.drawBitmap(code, null, box, Paint(Paint.FILTER_BITMAP_FLAG))
+        canvas.restore()
+        code.recycle()
+    }
+
+    @Test fun picksCentralCodeOnAngledCompressedLabels() {
+        val source = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(source)
+        for (format in listOf(BarcodeFormat.CODE_128, BarcodeFormat.QR_CODE)) {
+            for (angle in listOf(-9f, 7f)) {
+                canvas.drawColor(Color.LTGRAY)
+                draw(canvas, BarcodeFormat.QR_CODE, "wrong-left", Rect(20, 240, 240, 460), 0f)
+                draw(canvas, BarcodeFormat.QR_CODE, "wrong-right", Rect(1030, 170, 1250, 390), 0f)
+                val area = if (format == BarcodeFormat.QR_CODE) Rect(480, 200, 800, 520)
+                    else Rect(310, 230, 970, 490)
+                draw(canvas, format, "SELECT-42", area, angle)
+                val bytes = ByteArrayOutputStream().apply {
+                    source.compress(Bitmap.CompressFormat.JPEG, 55, this)
+                }.toByteArray()
+                val frame = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                assertEquals("$format at $angle", "SELECT-42", decoder.photo(frame)?.text)
+                frame.recycle()
+            }
+        }
+        source.recycle()
     }
 }
