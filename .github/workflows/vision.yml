@@ -1,0 +1,28 @@
+name: Vision integration
+on: workflow_dispatch
+permissions:
+  contents: read
+  models: read
+jobs:
+  synthetic-card:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Translate and answer from a synthetic card using GitHub Models
+        env:
+          QRAPP_TEST_TOKEN: ${{ github.token }}
+        run: gradle --no-build-cache --rerun-tasks :app:testDebugUnitTest --tests app.qrapp.LiveVisionTest
+      - name: Report synthetic results
+        if: always()
+        run: cat app/build/test-results/testDebugUnitTest/TEST-app.qrapp.LiveVisionTest.xml

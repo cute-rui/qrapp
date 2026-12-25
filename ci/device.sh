@@ -10,3 +10,5 @@ grep -Eq '^OK \([1-9][0-9]* tests?\)' evidence/instrumentation.txt
 adb uninstall "$app.test"
 adb uninstall "$app"
 adb install -g apk/release/app-release.apk
+adb logcat -d -s QRappTest:I
+python3 ci/smoke.py

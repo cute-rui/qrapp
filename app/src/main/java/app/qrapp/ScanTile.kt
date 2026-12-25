@@ -26,6 +26,8 @@ class ScanTile : TileService() {
         if (isLocked) unlockAndRun { openScanner() } else openScanner()
     }
 
+    // The PendingIntent overload does not exist on API 26–33.
+    @android.annotation.SuppressLint("StartActivityAndCollapseDeprecated")
     @Suppress("DEPRECATION")
     private fun openScanner() {
         val intent = Intent(this, MainActivity::class.java)
