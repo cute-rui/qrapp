@@ -7,7 +7,7 @@
 
 ## 安装
 
-在 [Android 构建记录](https://github.com/cute-rui/qrapp/actions/workflows/android.yml) 中选择 main 上通过的运行，下载 **QRapp** 产物并解压，安装其中的 `QRapp.apk`。下载 GitHub Actions 产物需要登录 GitHub。压缩包里附有 CI 生成的 SHA256SUMS。
+[直接下载最新版 QRapp.apk](https://github.com/cute-rui/qrapp/releases/latest/download/QRapp.apk) · [SHA-256 校验文件](https://github.com/cute-rui/qrapp/releases/latest/download/SHA256SUMS) · [历史版本](https://github.com/cute-rui/qrapp/releases)
 
 这是经过 R8 优化的预览包，使用该次 CI 的临时调试签名。不同运行的签名可能不同，无法覆盖安装时需先卸载旧版。卸载会移除保存的配置。请自行保留模型密钥。
 
@@ -48,6 +48,8 @@
 ## GitHub Actions
 
 仓库约定构建、测试和验证全部在 GitHub Actions 执行。Android 工作流使用 JDK 17、Gradle 8.13、Android SDK 36。提交或手动触发后进行单元测试、Lint、打包、签名及体积检查，再由 Android 11 和 15 模拟器执行设备测试。
+
+`main` 分支推送或手动运行 Android 工作流时，两台模拟器测试通过后自动按 APK 版本号创建 GitHub Release。发布任务直接使用本次 CI 的 `QRapp.apk` 和 `SHA256SUMS`，并从公开下载链接取回文件逐字节比对。拉取请求和其他分支只运行检查。
 
 - `reports` 提供单元测试和 Lint 报告。普通 CI 使用模拟模型响应。
 - `device-30` 和 `device-35` 保存设备日志、截图和内存快照。合成样本和模拟器数据不等同于荣耀实机在暗光、运动等场景下的准确率或功耗。

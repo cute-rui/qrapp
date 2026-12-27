@@ -13,6 +13,8 @@ jobs:
   package:
     runs-on: ubuntu-latest
     timeout-minutes: 24
+    outputs:
+      version: ${{ steps.apk.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,8 +29,11 @@ jobs:
       - name: Compile, run unit tests, lint and optimize
         run: gradle --stacktrace :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease
       - name: Check signed APK and size
+        id: apk
         run: |
           cp app/build/outputs/apk/release/app-release.apk QRapp.apk
+          version=$(jq -er '.elements[0].versionName | select(test("^[0-9]+[.][0-9]+[.][0-9]+$"))' app/build/outputs/apk/release/output-metadata.json)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose QRapp.apk
           stat -c '%n %s bytes' QRapp.apk | tee -a "$GITHUB_STEP_SUMMARY"
           test "$(stat -c %s QRapp.apk)" -lt 12582912
@@ -84,3 +89,52 @@ jobs:
         with:
           name: device-${{ matrix.api }}
           path: evidence/
+
+  release:
+    needs: [package, device]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: QRapp
+      - name: Publish the tested APK and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.package.outputs.version }}
+        run: |
+          set -euo pipefail
+          sha256sum --check SHA256SUMS
+          tag="v${VERSION:?Missing APK version}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists. Checking its assets without overwriting them."
+          else
+            cat > release-notes.md <<EOF
+          适用于 Android 8.0 及以上。下载 **QRapp.apk** 安装，SHA256SUMS 用于核对文件完整性。
+
+          扫码可离线使用。翻译和看图问答需要在设置中填写视觉模型接口和 API Key。
+
+          此预览包使用 CI 临时签名。若无法覆盖安装，请先保留模型配置，再卸载旧版。
+
+          [构建与设备测试]($GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID)
+          EOF
+            gh release create "$tag" QRapp.apk SHA256SUMS \
+              --target "$GITHUB_SHA" --title "QRapp $tag" --notes-file release-notes.md
+          fi
+          test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
+          echo "## [$tag]($GITHUB_SERVER_URL/$GH_REPO/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify public downloads match the CI artifact
+        env:
+          VERSION: ${{ needs.package.outputs.version }}
+        run: |
+          set -euo pipefail
+          base="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v$VERSION"
+          for asset in QRapp.apk SHA256SUMS; do
+            curl -fsSL --retry 5 --retry-all-errors "$base/$asset" -o "$RUNNER_TEMP/$asset"
+            cmp "$asset" "$RUNNER_TEMP/$asset"
+            echo "- [$asset]($base/$asset)" >> "$GITHUB_STEP_SUMMARY"
+          done
